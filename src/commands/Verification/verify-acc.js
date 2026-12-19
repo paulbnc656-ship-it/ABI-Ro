@@ -11,7 +11,7 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 export default {
     data: new SlashCommandBuilder()
         .setName('verify-acc')
-        .setDescription('Trimite o cerere manuală de verificare a contului din joc')
+        .setDescription('Trimite o cerere manuala de verificare a contului')
         .addStringOption((opt) =>
             opt.setName('nume')
                 .setDescription('Numele din joc')
@@ -26,26 +26,28 @@ export default {
         )
         .addAttachmentOption((opt) =>
             opt.setName('poza')
-                .setDescription('Poză directă cu profilul din joc')
+                .setDescription('Poza directa cu profilul din joc')
                 .setRequired(true)
         ),
 
-    async execute(interaction, config, client) {
+    async execute(interaction) {
         const nume = interaction.options.getString('nume', true).trim();
         const uid = interaction.options.getString('id', true).trim();
         const poza = interaction.options.getAttachment('poza', true);
 
-        if (!poza.contentType?.startsWith('image/')) {
+        if (!poza.contentType || !poza.contentType.startsWith('image/')) {
             return await InteractionHelper.safeReply(interaction, {
-                content: 'Te rog atașează o imagine validă cu profilul din joc.',
+                content: 'Te rog ataseaza o imagine valida cu profilul din joc.',
                 flags: MessageFlags.Ephemeral
             });
         }
 
         const staffChannelId = process.env.VERIFY_STAFF_CHANNEL_ID;
-        const staffChannel = await interaction.guild.channels.fetch(staffChannelId).catch(() => null);
+        const staffChannel = staffChannelId
+            ? await interaction.guild.channels.fetch(staffChannelId).catch(() => null)
+            : null;
 
-        if (!staffChannel?.isTextBased()) {
+        if (!staffChannel || !staffChannel.isTextBased()) {
             return await InteractionHelper.safeReply(interaction, {
                 content: 'Canalul de verificare pentru staff nu este configurat corect.',
                 flags: MessageFlags.Ephemeral
@@ -57,9 +59,9 @@ export default {
             .setColor(0xf59e0b)
             .addFields(
                 { name: 'Utilizator Discord', value: `${interaction.user} (\`${interaction.user.id}\`)`, inline: false },
-                { name: 'Nume în joc', value: `\`${nume}\``, inline: true },
+                { name: 'Nume in joc', value: `\`${nume}\``, inline: true },
                 { name: 'UID', value: `\`${uid}\``, inline: true },
-                { name: 'Status', value: '⏳ În așteptare', inline: true }
+                { name: 'Status', value: 'In asteptare', inline: true }
             )
             .setImage(poza.url)
             .setTimestamp();
@@ -67,7 +69,7 @@ export default {
         const row = new ActionRowBuilder().addComponents(
             new ButtonBuilder()
                 .setCustomId(`verify_approve:${interaction.user.id}`)
-                .setLabel('Aprobă')
+                .setLabel('Aproba')
                 .setStyle(ButtonStyle.Success),
             new ButtonBuilder()
                 .setCustomId(`verify_reject:${interaction.user.id}`)
@@ -78,7 +80,7 @@ export default {
         await staffChannel.send({ embeds: [embed], components: [row] });
 
         return await InteractionHelper.safeReply(interaction, {
-            content: 'Cererea ta a fost trimisă către staff. Vei primi un răspuns după verificare.',
+            content: 'Cererea ta a fost trimisa catre staff.',
             flags: MessageFlags.Ephemeral
         });
     }
