@@ -1,8 +1,12 @@
+
 import {
     EmbedBuilder,
     ChannelType,
     MessageFlags,
-    PermissionFlagsBits
+    PermissionFlagsBits,
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle
 } from 'discord.js';
 
 import { logger } from '../utils/logger.js';
@@ -12,8 +16,14 @@ const STAFF_ROLE_ID = '1583265534139572416';
 
 export async function handleVerificationModal(interaction) {
     try {
-        const username = interaction.fields.getTextInputValue('game_username');
-        const gameId = interaction.fields.getTextInputValue('game_id');
+        const username = interaction.fields.getTextInputValue('game_username').trim();
+        const gameId = interaction.fields.getTextInputValue('game_id').trim();
+
+        const uploadedFiles = interaction.fields.getUploadedFiles(
+            'verification_screenshot'
+        );
+
+        const screenshot = uploadedFiles?.first() ?? null;
 
         await interaction.deferReply({
             flags: MessageFlags.Ephemeral
@@ -24,6 +34,12 @@ export async function handleVerificationModal(interaction) {
         if (!guild) {
             return interaction.editReply({
                 content: 'Această cerere trebuie trimisă din server.'
+            });
+        }
+
+        if (screenshot && !screenshot.contentType?.startsWith('image/')) {
+            return interaction.editReply({
+                content: 'Te rugăm să încarci doar o imagine pentru screenshot.'
             });
         }
 
@@ -49,6 +65,22 @@ export async function handleVerificationModal(interaction) {
             return interaction.editReply({
                 content: 'Nu am putut identifica botul în server.'
             });
+        }
+
+        let screenshotBuffer = null;
+
+        if (screenshot) {
+            const response = await fetch(screenshot.url);
+
+            if (!response.ok) {
+                return interaction.editReply({
+                    content: 'Nu am putut prelua screenshot-ul. Încearcă din nou.'
+                });
+            }
+
+            screenshotBuffer = Buffer.from(
+                await response.arrayBuffer()
+            );
         }
 
         const safeUsername = interaction.user.username
@@ -102,7 +134,7 @@ export async function handleVerificationModal(interaction) {
         });
 
         const embed = new EmbedBuilder()
-            .setColor(0x3498DB)
+            .setColor(0x8B1E2D)
             .setTitle('New Game Account Verification')
             .addFields(
                 {
@@ -119,30 +151,53 @@ export async function handleVerificationModal(interaction) {
                 },
                 {
                     name: 'Status',
-                    value: '⏳ Așteptăm screenshot-ul profilului.',
+                    value: '⏳ În așteptarea verificării Staff.',
                     inline: true
                 }
             )
             .setTimestamp();
 
+        if (screenshotBuffer) {
+            embed.setImage(`attachment://${screenshot.name}`);
+        }
+
+        const buttons = new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setCustomId(`verify_approve:${interaction.user.id}`)
+                .setLabel('Approve')
+                .setStyle(ButtonStyle.Success),
+
+            new ButtonBuilder()
+                .setCustomId(`verify_reject:${interaction.user.id}`)
+                .setLabel('Reject')
+                .setStyle(ButtonStyle.Danger)
+        );
+
         await channel.send({
             content:
                 `${interaction.user}\n\n` +
-                '**Te rugăm să încarci screenshot-ul profilului tău din joc aici.**\n' +
-                'După încărcare, echipa Staff va verifica informațiile.',
-            embeds: [embed]
+                `<@&${STAFF_ROLE_ID}> Cerere nouă de verificare.`,
+            embeds: [embed],
+            components: [buttons],
+            files: screenshotBuffer
+                ? [{
+                    attachment: screenshotBuffer,
+                    name: screenshot.name
+                }]
+                : []
         });
 
         await interaction.editReply({
             content:
-                `Cererea ta a fost creată cu succes!\n` +
-                `Încarcă screenshot-ul profilului în canalul privat: ${channel}`
+                `Cererea ta a fost trimisă cu succes!\n` +
+                `Echipa Staff o va verifica aici: ${channel}`
         });
 
         logger.info('Verification request created', {
             guildId: guild.id,
             userId: interaction.user.id,
-            channelId: channel.id
+            channelId: channel.id,
+            hasScreenshot: Boolean(screenshot)
         });
 
     } catch (error) {
