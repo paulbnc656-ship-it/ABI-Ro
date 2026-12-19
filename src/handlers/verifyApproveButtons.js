@@ -18,8 +18,8 @@ export default {
         try {
             const targetUserId = args?.[0];
 
+            // Numai membrii cu rolul Staff pot aproba.
             const isStaff =
-                interaction.memberPermissions?.has('ManageRoles') ||
                 interaction.member?.roles?.cache?.has(STAFF_ROLE_ID);
 
             if (!isStaff) {
@@ -36,13 +36,29 @@ export default {
                 });
             }
 
-            if (!interaction.message.embeds[0]) {
+            const oldEmbed = interaction.message.embeds[0];
+
+            if (!oldEmbed) {
                 return InteractionHelper.safeReply(interaction, {
                     content: 'Nu am găsit detaliile cererii.',
                     flags: MessageFlags.Ephemeral
                 });
             }
 
+            // Nu permite aprobarea repetată a aceleiași cereri.
+            const statusField = oldEmbed.fields?.find(
+                field => field.name === 'Status'
+            );
+
+            if (!statusField || !statusField.value.includes('așteptarea')) {
+                return InteractionHelper.safeReply(interaction, {
+                    content: 'Această cerere a fost deja procesată.',
+                    flags: MessageFlags.Ephemeral
+                });
+            }
+
+            // Rolul ABI Verified este acordat numai în acest moment,
+            // după aprobarea moderatorului.
             const result = await verifyUser(
                 client,
                 interaction.guildId,
@@ -60,7 +76,7 @@ export default {
                 });
             }
 
-            const updatedEmbed = EmbedBuilder.from(interaction.message.embeds[0])
+            const updatedEmbed = EmbedBuilder.from(oldEmbed)
                 .setColor(0x22c55e)
                 .spliceFields(-1, 1, {
                     name: 'Status',
