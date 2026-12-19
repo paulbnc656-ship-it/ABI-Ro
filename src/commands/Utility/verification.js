@@ -9,6 +9,9 @@ import {
 
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
+import { patchGuildConfig } from '../../services/config/guildConfig.js';
+
+const VERIFIED_ROLE_ID = '1583355208111493121';
 
 export default {
     data: new SlashCommandBuilder()
@@ -26,6 +29,38 @@ export default {
 
     async execute(interaction, config, client) {
         try {
+            await InteractionHelper.safeDefer(interaction, {
+                ephemeral: true
+            });
+
+            const verifiedRole = await interaction.guild.roles
+                .fetch(VERIFIED_ROLE_ID);
+
+            if (!verifiedRole) {
+                return InteractionHelper.safeEditReply(interaction, {
+                    content: 'Nu am găsit rolul ABI Verified. Verifică ID-ul rolului.'
+                });
+            }
+
+            const botMember = interaction.guild.members.me;
+
+            if (
+                !botMember ||
+                !botMember.permissions.has(PermissionFlagsBits.ManageRoles) ||
+                verifiedRole.position >= botMember.roles.highest.position
+            ) {
+                return InteractionHelper.safeEditReply(interaction, {
+                    content: 'Botul nu poate acorda rolul ABI Verified. Verifică permisiunea Manage Roles și poziția rolului botului.'
+                });
+            }
+
+            await patchGuildConfig(client, interaction.guildId, {
+                verification: {
+                    enabled: true,
+                    roleId: VERIFIED_ROLE_ID
+                }
+            });
+
             const image = interaction.options.getString('image');
 
             const embed = new EmbedBuilder()
@@ -51,29 +86,26 @@ export default {
             const row = new ActionRowBuilder()
                 .addComponents(button);
 
-            await InteractionHelper.safeDefer(interaction, {
-                ephemeral: true
-            });
-
             await interaction.channel.send({
                 embeds: [embed],
                 components: [row]
             });
 
             await InteractionHelper.safeEditReply(interaction, {
-                content: 'Verification panel published successfully!'
+                content: 'Verification panel published successfully! Manual verification is configured.'
             });
 
             logger.info('Verification panel published', {
                 guildId: interaction.guildId,
-                channelId: interaction.channelId
+                channelId: interaction.channelId,
+                verifiedRoleId: VERIFIED_ROLE_ID
             });
 
         } catch (error) {
             logger.error('Error publishing verification panel:', error);
 
             await InteractionHelper.safeEditReply(interaction, {
-                content: 'Could not publish the verification panel.'
+                content: 'Could not publish the verification panel. Check the bot logs.'
             });
         }
     }
