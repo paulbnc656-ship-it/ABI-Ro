@@ -1,4 +1,5 @@
-import { Events } from 'discord.js';
+
+import { Events, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { getLevelingConfig, getUserLevelData } from '../services/leveling/leveling.js';
 import { addXp } from '../services/leveling/xpSystem.js';
@@ -22,41 +23,153 @@ import {
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
 
+const VERIFICATION_CATEGORY_ID = '1583354960060354651';
+const STAFF_ROLE_ID = '1583265534139572416';
+
 export default {
   name: Events.MessageCreate,
+
   async execute(message, client) {
     try {
       if (message.author.bot || !message.guild) return;
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
 
+      // Detectează screenshot-urile pentru cererile de verificare.
+      const verificationProcessed = await handleVerificationScreenshot(message);
+      if (verificationProcessed) return;
+
       const countingProcessed = await handleCountingGame(message, client);
-      if (countingProcessed) {
-        return;
-      }
+      if (countingProcessed) return;
 
       await handlePrefixCommand(message, client);
-
       await handleLeveling(message, client);
+
     } catch (error) {
       logger.error('Error in messageCreate event:', error);
     }
   }
 };
 
+async function handleVerificationScreenshot(message) {
+  try {
+    if (message.channel.parentId !== VERIFICATION_CATEGORY_ID) {
+      return false;
+    }
+
+    const topic = message.channel.topic || '';
+    const match = topic.match(/Verification request for Discord user (\d+)/);
+
+    if (!match) return false;
+
+    const targetUserId = match[1];
+
+    // Numai utilizatorul care a deschis cererea poate trimite screenshot-ul.
+    if (message.author.id !== targetUserId) return false;
+
+    const imageAttachment = message.attachments.find(attachment => {
+      const contentType = attachment.contentType || '';
+      return contentType.startsWith('image/');
+    });
+
+    if (!imageAttachment) {
+      await message.reply(
+        'Te rugăm să încarci screenshot-ul profilului din joc ca imagine (PNG, JPG sau WEBP).'
+      );
+      return true;
+    }
+
+    const originalMessage = await message.channel.messages.fetch({
+      limit: 30
+    });
+
+    const requestMessage = originalMessage.find(msg =>
+      msg.author.id === message.client.user.id &&
+      msg.embeds.some(embed =>
+        embed.title === 'New Game Account Verification'
+      )
+    );
+
+    if (!requestMessage) {
+      logger.warn('Verification request message not found', {
+        channelId: message.channel.id,
+        userId: targetUserId
+      });
+      return true;
+    }
+
+    const oldEmbed = requestMessage.embeds[0];
+
+    const statusField = oldEmbed.fields?.find(
+      field => field.name === 'Status'
+    );
+
+    if (!statusField || !statusField.value.includes('Așteptăm screenshot-ul')) {
+      await message.reply('Screenshot-ul acestei cereri a fost deja trimis.');
+      return true;
+    }
+
+    const updatedEmbed = EmbedBuilder.from(oldEmbed)
+      .setColor(0x3498DB)
+      .setImage(imageAttachment.url)
+      .spliceFields(-1, 1, {
+        name: 'Status',
+        value: '⏳ Screenshot primit. Așteaptă verificarea Staff.',
+        inline: true
+      });
+
+    const buttons = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`verify_approve:${targetUserId}`)
+        .setLabel('Approve')
+        .setStyle(ButtonStyle.Success),
+
+      new ButtonBuilder()
+        .setCustomId(`verify_reject:${targetUserId}`)
+        .setLabel('Reject')
+        .setStyle(ButtonStyle.Danger)
+    );
+
+    await requestMessage.edit({
+      embeds: [updatedEmbed],
+      components: [buttons]
+    });
+
+    await message.reply(
+      'Screenshot-ul a fost primit! Echipa Staff va verifica profilul tău.'
+    );
+
+    // Notifică echipa Staff.
+    await message.channel.send({
+      content: `<@&${STAFF_ROLE_ID}> Screenshot-ul pentru această cerere este gata de verificare.`
+    });
+
+    logger.info('Verification screenshot received', {
+      guildId: message.guild.id,
+      userId: targetUserId,
+      channelId: message.channel.id
+    });
+
+    return true;
+
+  } catch (error) {
+    logger.error('Error handling verification screenshot:', error);
+    return false;
+  }
+}
+
 async function handlePrefixCommand(message, client) {
   try {
     const guildConfig = await getGuildConfig(client, message.guild.id);
     const prefix = guildConfig?.prefix || getCommandPrefix();
     const parsed = parsePrefixCommand(message.content, prefix);
-    
-    if (!parsed) {
-      return; 
-    }
+
+    if (!parsed) return;
 
     let { commandName, args } = parsed;
     const musicPrefixShortcut = commandName.toLowerCase();
     const MUSIC_PREFIX_SHORTCUTS = new Set(['leave', 'pause', 'resume', 'skip', 'stop', 'volume']);
+
     if (MUSIC_PREFIX_SHORTCUTS.has(musicPrefixShortcut)) {
       commandName = 'music';
       args = [musicPrefixShortcut, ...args];
@@ -66,11 +179,12 @@ async function handlePrefixCommand(message, client) {
 
     const resolvedCommandName = resolveCommandAlias(commandName);
     logger.info(`Resolved command name: ${resolvedCommandName}`);
+
     const command = client.commands.get(resolvedCommandName);
 
     if (!command) {
       logger.warn(`Command not found: ${resolvedCommandName}`);
-      return; 
+      return;
     }
 
     if (isMaintenanceMode() && !isBotOwner(message.author.id)) {
@@ -96,6 +210,7 @@ async function handlePrefixCommand(message, client) {
     }
 
     const restriction = getPrefixRestriction(command, args, resolveSubcommandAlias);
+
     if (!supportsPrefixExecution(command) || restriction.blocked) {
       if (restriction.blocked && restriction.reason) {
         const embed = createEmbed({
@@ -122,11 +237,13 @@ async function handlePrefixCommand(message, client) {
       guildId: message.guild.id,
       user: message.author,
     };
+
     const abuseProtection = await enforceAbuseProtection(
       mockInteractionForProtection,
       command,
       resolvedCommandName,
     );
+
     if (!abuseProtection.allowed) {
       const formattedCooldown = formatCooldownDuration(abuseProtection.remainingMs);
       const embed = createEmbed({
@@ -139,8 +256,9 @@ async function handlePrefixCommand(message, client) {
     }
 
     logger.info(`Executing prefix command: ${prefix}${commandName} (resolved to ${resolvedCommandName}) by ${message.author.tag}`);
-    
+
     await executePrefixCommand(command, message, args, client, prefix, guildConfig);
+
   } catch (error) {
     logger.error('Error handling prefix command:', error);
   }
@@ -149,6 +267,7 @@ async function handlePrefixCommand(message, client) {
 async function handleCountingGame(message, client) {
   try {
     const config = await getCountingGameConfig(client, message.guild.id);
+
     if (!config.enabled || !config.channelId || message.channel.id !== config.channelId) {
       return false;
     }
@@ -159,6 +278,7 @@ async function handleCountingGame(message, client) {
 
     if (invalidAttempt) {
       await message.delete().catch(() => {});
+
       await saveCountingGameConfig(client, message.guild.id, {
         ...config,
         nextNumber: 1,
@@ -166,7 +286,10 @@ async function handleCountingGame(message, client) {
         currentStreak: 0,
       });
 
-      const failureMessage = await message.channel.send(`❌ Count broken by <@${message.author.id}>. The sequence has been reset to **1**.`);
+      const failureMessage = await message.channel.send(
+        `❌ Count broken by <@${message.author.id}>. The sequence has been reset to **1**.`
+      );
+
       setTimeout(() => {
         failureMessage.delete().catch(() => {});
       }, 10000);
@@ -176,6 +299,7 @@ async function handleCountingGame(message, client) {
 
     await recordCorrectCount(client, message.guild.id, message.author.id);
     return true;
+
   } catch (error) {
     logger.error('Error handling counting game:', error);
     return false;
@@ -185,47 +309,46 @@ async function handleCountingGame(message, client) {
 async function handleLeveling(message, client) {
   try {
     const rateLimitKey = `xp-event:${message.guild.id}:${message.author.id}`;
-    const canProcess = await checkRateLimit(rateLimitKey, MESSAGE_XP_RATE_LIMIT_ATTEMPTS, MESSAGE_XP_RATE_LIMIT_WINDOW_MS);
-    if (!canProcess) {
-      return;
-    }
+
+    const canProcess = await checkRateLimit(
+      rateLimitKey,
+      MESSAGE_XP_RATE_LIMIT_ATTEMPTS,
+      MESSAGE_XP_RATE_LIMIT_WINDOW_MS
+    );
+
+    if (!canProcess) return;
 
     const levelingConfig = await getLevelingConfig(client, message.guild.id);
-    
-    if (!levelingConfig?.enabled) {
-      return;
-    }
 
-    if (levelingConfig.ignoredChannels?.includes(message.channel.id)) {
-      return;
-    }
+    if (!levelingConfig?.enabled) return;
+
+    if (levelingConfig.ignoredChannels?.includes(message.channel.id)) return;
 
     if (levelingConfig.ignoredRoles?.length > 0) {
-      const member = await message.guild.members.fetch(message.author.id).catch(() => {
-        return null;
-      });
-      if (member && member.roles.cache.some(role => levelingConfig.ignoredRoles.includes(role.id))) {
+      const member = await message.guild.members.fetch(message.author.id).catch(() => null);
+
+      if (member && member.roles.cache.some(role =>
+        levelingConfig.ignoredRoles.includes(role.id)
+      )) {
         return;
       }
     }
 
-    if (levelingConfig.blacklistedUsers?.includes(message.author.id)) {
-      return;
-    }
+    if (levelingConfig.blacklistedUsers?.includes(message.author.id)) return;
 
-    if (!message.content || message.content.trim().length === 0) {
-      return;
-    }
+    if (!message.content || message.content.trim().length === 0) return;
 
-    const userData = await getUserLevelData(client, message.guild.id, message.author.id);
+    const userData = await getUserLevelData(
+      client,
+      message.guild.id,
+      message.author.id
+    );
 
     const cooldownTime = levelingConfig.xpCooldown || 60;
     const now = Date.now();
     const timeSinceLastMessage = now - (userData.lastMessage || 0);
 
-    if (timeSinceLastMessage < cooldownTime * 1000) {
-      return;
-    }
+    if (timeSinceLastMessage < cooldownTime * 1000) return;
 
     const minXP = levelingConfig.xpRange?.min || levelingConfig.xpPerMessage?.min || 15;
     const maxXP = levelingConfig.xpRange?.max || levelingConfig.xpPerMessage?.max || 25;
@@ -233,20 +356,29 @@ async function handleLeveling(message, client) {
     const safeMinXP = Math.max(1, minXP);
     const safeMaxXP = Math.max(safeMinXP, maxXP);
 
-    const xpToGive = Math.floor(Math.random() * (safeMaxXP - safeMinXP + 1)) + safeMinXP;
+    const xpToGive = Math.floor(
+      Math.random() * (safeMaxXP - safeMinXP + 1)
+    ) + safeMinXP;
 
     let finalXP = xpToGive;
+
     if (levelingConfig.xpMultiplier && levelingConfig.xpMultiplier > 1) {
       finalXP = Math.floor(finalXP * levelingConfig.xpMultiplier);
     }
 
-    const result = await addXp(client, message.guild, message.member, finalXP);
+    const result = await addXp(
+      client,
+      message.guild,
+      message.member,
+      finalXP
+    );
 
     if (result?.leveledUp) {
       logger.info(
         `${message.author.tag} leveled up to level ${result.level} in ${message.guild.name}`
       );
     }
+
   } catch (error) {
     logger.error('Error handling leveling for message:', error);
   }
