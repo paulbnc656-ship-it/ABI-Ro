@@ -1,8 +1,5 @@
 import {
     EmbedBuilder,
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
     ChannelType,
     MessageFlags,
     PermissionFlagsBits
@@ -23,6 +20,12 @@ export async function handleVerificationModal(interaction) {
         });
 
         const guild = interaction.guild;
+
+        if (!guild) {
+            return interaction.editReply({
+                content: 'Această cerere trebuie trimisă din server.'
+            });
+        }
 
         const category = await guild.channels.fetch(CATEGORY_ID);
 
@@ -116,32 +119,24 @@ export async function handleVerificationModal(interaction) {
                 },
                 {
                     name: 'Status',
-                    value: '⏳ În așteptarea verificării screenshot-ului',
+                    value: '⏳ Așteptăm screenshot-ul profilului.',
                     inline: true
                 }
             )
             .setTimestamp();
 
-        const buttons = new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-                .setCustomId(`verify_approve:${interaction.user.id}`)
-                .setLabel('Approve')
-                .setStyle(ButtonStyle.Success),
-
-            new ButtonBuilder()
-                .setCustomId(`verify_reject:${interaction.user.id}`)
-                .setLabel('Reject')
-                .setStyle(ButtonStyle.Danger)
-        );
-
         await channel.send({
-            content: `${interaction.user} Te rugăm să încarci screenshot-ul profilului tău din joc aici.`,
-            embeds: [embed],
-            components: [buttons]
+            content:
+                `${interaction.user}\n\n` +
+                '**Te rugăm să încarci screenshot-ul profilului tău din joc aici.**\n' +
+                'După încărcare, echipa Staff va verifica informațiile.',
+            embeds: [embed]
         });
 
         await interaction.editReply({
-            content: `Cererea ta a fost creată cu succes! Încarcă screenshot-ul profilului în canalul privat: ${channel}`
+            content:
+                `Cererea ta a fost creată cu succes!\n` +
+                `Încarcă screenshot-ul profilului în canalul privat: ${channel}`
         });
 
         logger.info('Verification request created', {
