@@ -1,14 +1,14 @@
-
 import {
     EmbedBuilder,
     ActionRowBuilder,
-    MessageFlags,
-    PermissionFlagsBits
+    MessageFlags
 } from 'discord.js';
 
 import { InteractionHelper } from '../utils/interactionHelper.js';
 import { handleInteractionError } from '../utils/errorHandler.js';
 import { logger } from '../utils/logger.js';
+
+const STAFF_ROLE_ID = '1583265534139572416';
 
 export default {
     customId: 'verify_reject',
@@ -17,11 +17,9 @@ export default {
         try {
             const targetUserId = args?.[0];
 
-            const staffRoleId = process.env.VERIFY_STAFF_ROLE_ID;
-
             const isStaff =
-                interaction.memberPermissions?.has(PermissionFlagsBits.ManageRoles) ||
-                (staffRoleId && interaction.member?.roles?.cache?.has(staffRoleId));
+                interaction.memberPermissions?.has('ManageRoles') ||
+                interaction.member?.roles?.cache?.has(STAFF_ROLE_ID);
 
             if (!isStaff) {
                 return InteractionHelper.safeReply(interaction, {
@@ -54,9 +52,9 @@ export default {
                     inline: true
                 });
 
-            const disabledRows = interaction.message.components.map((row) => {
+            const disabledRows = interaction.message.components.map(row => {
                 const newRow = ActionRowBuilder.from(row);
-                newRow.components.forEach((btn) => btn.setDisabled(true));
+                newRow.components.forEach(button => button.setDisabled(true));
                 return newRow;
             });
 
