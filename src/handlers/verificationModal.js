@@ -1,9 +1,7 @@
 
 import {
     EmbedBuilder,
-    ChannelType,
     MessageFlags,
-    PermissionFlagsBits,
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle
@@ -11,13 +9,18 @@ import {
 
 import { logger } from '../utils/logger.js';
 
-const CATEGORY_ID = '1583354960060354651';
+const STAFF_CHANNEL_ID = '1583875646663434291';
 const STAFF_ROLE_ID = '1583265534139572416';
 
 export async function handleVerificationModal(interaction) {
     try {
-        const username = interaction.fields.getTextInputValue('game_username').trim();
-        const gameId = interaction.fields.getTextInputValue('game_id').trim();
+        const username = interaction.fields
+            .getTextInputValue('game_username')
+            .trim();
+
+        const gameId = interaction.fields
+            .getTextInputValue('game_id')
+            .trim();
 
         const uploadedFiles = interaction.fields.getUploadedFiles(
             'verification_screenshot'
@@ -43,11 +46,11 @@ export async function handleVerificationModal(interaction) {
             });
         }
 
-        const category = await guild.channels.fetch(CATEGORY_ID);
+        const staffChannel = await guild.channels.fetch(STAFF_CHANNEL_ID);
 
-        if (!category || category.type !== ChannelType.GuildCategory) {
+        if (!staffChannel || !staffChannel.isTextBased() || !staffChannel.send) {
             return interaction.editReply({
-                content: 'Nu am putut găsi categoria ABI-VERIFY-ACC.'
+                content: 'Nu am putut găsi canalul Staff configurat.'
             });
         }
 
@@ -56,14 +59,6 @@ export async function handleVerificationModal(interaction) {
         if (!staffRole) {
             return interaction.editReply({
                 content: 'Nu am putut găsi rolul Staff.'
-            });
-        }
-
-        const botMember = guild.members.me;
-
-        if (!botMember) {
-            return interaction.editReply({
-                content: 'Nu am putut identifica botul în server.'
             });
         }
 
@@ -82,56 +77,6 @@ export async function handleVerificationModal(interaction) {
                 await response.arrayBuffer()
             );
         }
-
-        const safeUsername = interaction.user.username
-            .toLowerCase()
-            .replace(/[^a-z0-9-]/g, '-')
-            .replace(/-+/g, '-')
-            .slice(0, 70);
-
-        const channel = await guild.channels.create({
-            name: `verify-${safeUsername}`,
-            type: ChannelType.GuildText,
-            parent: CATEGORY_ID,
-            topic: `Verification request for Discord user ${interaction.user.id}`,
-            permissionOverwrites: [
-                {
-                    id: guild.roles.everyone.id,
-                    deny: [PermissionFlagsBits.ViewChannel]
-                },
-                {
-                    id: interaction.user.id,
-                    allow: [
-                        PermissionFlagsBits.ViewChannel,
-                        PermissionFlagsBits.SendMessages,
-                        PermissionFlagsBits.ReadMessageHistory,
-                        PermissionFlagsBits.AttachFiles,
-                        PermissionFlagsBits.EmbedLinks
-                    ]
-                },
-                {
-                    id: STAFF_ROLE_ID,
-                    allow: [
-                        PermissionFlagsBits.ViewChannel,
-                        PermissionFlagsBits.SendMessages,
-                        PermissionFlagsBits.ReadMessageHistory,
-                        PermissionFlagsBits.AttachFiles
-                    ]
-                },
-                {
-                    id: botMember.id,
-                    allow: [
-                        PermissionFlagsBits.ViewChannel,
-                        PermissionFlagsBits.SendMessages,
-                        PermissionFlagsBits.ReadMessageHistory,
-                        PermissionFlagsBits.ManageChannels,
-                        PermissionFlagsBits.EmbedLinks,
-                        PermissionFlagsBits.AttachFiles
-                    ]
-                }
-            ],
-            reason: 'Game account verification request'
-        });
 
         const embed = new EmbedBuilder()
             .setColor(0x8B1E2D)
@@ -173,7 +118,7 @@ export async function handleVerificationModal(interaction) {
                 .setStyle(ButtonStyle.Danger)
         );
 
-        await channel.send({
+        const message = await staffChannel.send({
             content:
                 `${interaction.user}\n\n` +
                 `<@&${STAFF_ROLE_ID}> Cerere nouă de verificare.`,
@@ -189,14 +134,14 @@ export async function handleVerificationModal(interaction) {
 
         await interaction.editReply({
             content:
-                `Cererea ta a fost trimisă cu succes!\n` +
-                `Echipa Staff o va verifica aici: ${channel}`
+                'Cererea ta a fost trimisă cu succes! Echipa Staff o va verifica.'
         });
 
         logger.info('Verification request created', {
             guildId: guild.id,
             userId: interaction.user.id,
-            channelId: channel.id,
+            channelId: staffChannel.id,
+            messageId: message.id,
             hasScreenshot: Boolean(screenshot)
         });
 
