@@ -40,7 +40,7 @@ export default {
                 }
             );
 
-            if (!result?.success) {
+            if (!['verified', 'already_verified'].includes(result?.status)) {
                 return InteractionHelper.safeReply(interaction, {
                     content: 'Nu am putut acorda rolul. Verifică logurile botului.',
                     flags: MessageFlags.Ephemeral
@@ -48,6 +48,7 @@ export default {
             }
 
             const oldEmbed = interaction.message.embeds[0];
+
             const updatedEmbed = EmbedBuilder.from(oldEmbed)
                 .setColor(0x22c55e)
                 .spliceFields(-1, 1, {
