@@ -1,3 +1,4 @@
+
 import {
     SlashCommandBuilder,
     PermissionFlagsBits,
@@ -10,20 +11,19 @@ import {
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
 import { patchGuildConfig } from '../../services/config/guildConfig.js';
+import { fileURLToPath } from 'node:url';
 
 const VERIFIED_ROLE_ID = '1583355208111493121';
+
+const BANNER_PATH = fileURLToPath(
+    new URL('../../../verification-banner.png', import.meta.url)
+);
 
 export default {
     data: new SlashCommandBuilder()
         .setName('verification')
         .setDescription('Publish the game account verification panel.')
-        .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-        .addStringOption(option =>
-            option
-                .setName('image')
-                .setDescription('Optional image URL for the verification panel')
-                .setRequired(false)
-        ),
+        .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 
     category: 'Utility',
 
@@ -33,8 +33,9 @@ export default {
                 ephemeral: true
             });
 
-            const verifiedRole = await interaction.guild.roles
-                .fetch(VERIFIED_ROLE_ID);
+            const verifiedRole = await interaction.guild.roles.fetch(
+                VERIFIED_ROLE_ID
+            );
 
             if (!verifiedRole) {
                 return InteractionHelper.safeEditReply(interaction, {
@@ -61,8 +62,6 @@ export default {
                 }
             });
 
-            const image = interaction.options.getString('image');
-
             const embed = new EmbedBuilder()
                 .setColor(0x3498DB)
                 .setTitle('ABI-Ro | Account Verification')
@@ -70,13 +69,10 @@ export default {
                     'To receive access to the server, link your game account using the button below.\n\n' +
                     'Our staff team will manually review your verification request.'
                 )
+                .setImage('attachment://verification-banner.png')
                 .setFooter({
                     text: 'ABI-Ro Verification System'
                 });
-
-            if (image) {
-                embed.setImage(image);
-            }
 
             const button = new ButtonBuilder()
                 .setCustomId('verification_request')
@@ -88,11 +84,17 @@ export default {
 
             await interaction.channel.send({
                 embeds: [embed],
-                components: [row]
+                components: [row],
+                files: [
+                    {
+                        attachment: BANNER_PATH,
+                        name: 'verification-banner.png'
+                    }
+                ]
             });
 
             await InteractionHelper.safeEditReply(interaction, {
-                content: 'Verification panel published successfully! Manual verification is configured.'
+                content: 'Verification panel published successfully with the image!'
             });
 
             logger.info('Verification panel published', {
@@ -110,3 +112,4 @@ export default {
         }
     }
 };
+
