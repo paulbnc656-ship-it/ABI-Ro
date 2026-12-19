@@ -1,8 +1,11 @@
+
 import {
     ModalBuilder,
     TextInputBuilder,
     TextInputStyle,
-    ActionRowBuilder
+    LabelBuilder,
+    TextDisplayBuilder,
+    FileUploadBuilder
 } from 'discord.js';
 
 import { logger } from '../utils/logger.js';
@@ -18,27 +21,48 @@ export async function handleVerificationButton(interaction) {
 
         const modal = new ModalBuilder()
             .setCustomId('verification_request_modal')
-            .setTitle('Link Game Account');
+            .setTitle('Arena Breakout Verification');
 
-        const username = new TextInputBuilder()
-            .setCustomId('game_username')
-            .setLabel('Your in-game username')
-            .setStyle(TextInputStyle.Short)
-            .setPlaceholder('Enter your game username')
-            .setRequired(true)
-            .setMaxLength(100);
+        const notice = new TextDisplayBuilder()
+            .setContent(
+                'Introdu numele și ID-ul din joc. Nu trimite niciodată parola sau codul de autentificare.'
+            );
 
         const gameId = new TextInputBuilder()
             .setCustomId('game_id')
-            .setLabel('Your in-game ID')
             .setStyle(TextInputStyle.Short)
             .setPlaceholder('Enter your game ID')
-            .setRequired(true)
-            .setMaxLength(100);
+            .setMaxLength(100)
+            .setRequired(true);
 
-        modal.addComponents(
-            new ActionRowBuilder().addComponents(username),
-            new ActionRowBuilder().addComponents(gameId)
+        const username = new TextInputBuilder()
+            .setCustomId('game_username')
+            .setStyle(TextInputStyle.Short)
+            .setPlaceholder('Enter your game username')
+            .setMaxLength(100)
+            .setRequired(true);
+
+        const screenshot = new FileUploadBuilder()
+            .setCustomId('verification_screenshot')
+            .setMinValues(0)
+            .setMaxValues(1)
+            .setRequired(false);
+
+        modal.addTextDisplayComponents(notice);
+
+        modal.addLabelComponents(
+            new LabelBuilder()
+                .setLabel('ID de jucător Arena Breakout')
+                .setTextInputComponent(gameId),
+
+            new LabelBuilder()
+                .setLabel('Numele din joc')
+                .setTextInputComponent(username),
+
+            new LabelBuilder()
+                .setLabel('Captură de ecran din joc (opțională)')
+                .setDescription('Încarcă o imagine cu profilul tău.')
+                .setFileUploadComponent(screenshot)
         );
 
         await interaction.showModal(modal);
