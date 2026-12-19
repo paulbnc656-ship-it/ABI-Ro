@@ -2,6 +2,7 @@ import { EmbedBuilder, ActionRowBuilder, MessageFlags, PermissionFlagsBits } fro
 import { InteractionHelper } from '../utils/interactionHelper.js';
 import { handleInteractionError } from '../utils/errorHandler.js';
 import { logger } from '../utils/logger.js';
+import { verifyUser } from '../services/verificationService.js';
 
 export default {
     customId: 'verify_approve',
@@ -16,23 +17,34 @@ export default {
                 (staffRoleId && interaction.member?.roles?.cache?.has(staffRoleId));
 
             if (!isStaff) {
-                return await InteractionHelper.safeReply(interaction, {
-                    content: 'Nu ai permisiunea să procesezi cereri de verificare.',
+                return InteractionHelper.safeReply(interaction, {
+                    content: 'Nu ai permisiunea să aprobi cereri de verificare.',
                     flags: MessageFlags.Ephemeral
                 });
             }
 
-            const member = targetUserId
-                ? await interaction.guild.members.fetch(targetUserId).catch(() => null)
-                : null;
+            if (!targetUserId) {
+                return InteractionHelper.safeReply(interaction, {
+                    content: 'Nu am găsit ID-ul utilizatorului.',
+                    flags: MessageFlags.Ephemeral
+                });
+            }
 
-            let roleNote = '';
-            const approvedRoleId = process.env.VERIFY_APPROVED_ROLE_ID;
-            if (member && approvedRoleId) {
-                const added = await member.roles.add(approvedRoleId).then(() => true).catch(() => false);
-                if (!added) {
-                    roleNote = ' (nu am putut adăuga rolul — verifică ierarhia botului)';
+            const result = await verifyUser(
+                client,
+                interaction.guildId,
+                targetUserId,
+                {
+                    source: 'manual_approval',
+                    moderatorId: interaction.user.id
                 }
+            );
+
+            if (!result?.success) {
+                return InteractionHelper.safeReply(interaction, {
+                    content: 'Nu am putut acorda rolul. Verifică logurile botului.',
+                    flags: MessageFlags.Ephemeral
+                });
             }
 
             const oldEmbed = interaction.message.embeds[0];
@@ -40,7 +52,7 @@ export default {
                 .setColor(0x22c55e)
                 .spliceFields(-1, 1, {
                     name: 'Status',
-                    value: `✅ Aprobat de ${interaction.user}${roleNote}`,
+                    value: `✅ Aprobat de ${interaction.user}`,
                     inline: true
                 });
 
@@ -50,19 +62,31 @@ export default {
                 return newRow;
             });
 
-            await interaction.update({ embeds: [updatedEmbed], components: disabledRows });
+            await interaction.update({
+                embeds: [updatedEmbed],
+                components: disabledRows
+            });
+
+            const member = await interaction.guild.members.fetch(targetUserId).catch(() => null);
 
             if (member) {
-                await member
-                    .send(`Cererea ta de verificare pe **${interaction.guild.name}** a fost aprobată.`)
-                    .catch(() => {});
+                await member.send(
+                    `Cererea ta de verificare pe **${interaction.guild.name}** a fost aprobată.`
+                ).catch(() => {});
             }
+
+            logger.info('Verification request approved', {
+                userId: targetUserId,
+                moderatorId: interaction.user.id
+            });
+
         } catch (error) {
             logger.error('Error in verify_approve button handler', {
                 error: error.message,
                 guildId: interaction.guild?.id,
                 userId: interaction.user.id
             });
+
             await handleInteractionError(interaction, error, {
                 command: 'verify_approve',
                 action: 'verification'
