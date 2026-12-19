@@ -4,12 +4,13 @@ import {
     ButtonBuilder,
     ButtonStyle,
     ChannelType,
-    MessageFlags
+    MessageFlags,
+    PermissionFlagsBits
 } from 'discord.js';
 
 import { logger } from '../utils/logger.js';
 
-const STAFF_CHANNEL_ID = '1583265674489364632';
+const CATEGORY_ID = '1583354960060354651';
 const STAFF_ROLE_ID = '1583265534139572416';
 
 export async function handleVerificationModal(interaction) {
@@ -21,43 +22,81 @@ export async function handleVerificationModal(interaction) {
             flags: MessageFlags.Ephemeral
         });
 
-        const staffChannel = await interaction.guild.channels.fetch(STAFF_CHANNEL_ID);
+        const guild = interaction.guild;
 
-        if (!staffChannel || !staffChannel.isTextBased() || !staffChannel.threads) {
+        const category = await guild.channels.fetch(CATEGORY_ID);
+
+        if (!category || category.type !== ChannelType.GuildCategory) {
             return interaction.editReply({
-                content: 'Nu am putut găsi canalul staff-chat.'
+                content: 'Nu am putut găsi categoria ABI-VERIFY-ACC.'
             });
         }
 
-        const thread = await staffChannel.threads.create({
-            name: `verification-${interaction.user.username}`.slice(0, 100),
-            type: ChannelType.PrivateThread,
-            invitable: false,
+        const staffRole = await guild.roles.fetch(STAFF_ROLE_ID);
+
+        if (!staffRole) {
+            return interaction.editReply({
+                content: 'Nu am putut găsi rolul Staff.'
+            });
+        }
+
+        const botMember = guild.members.me;
+
+        if (!botMember) {
+            return interaction.editReply({
+                content: 'Nu am putut identifica botul în server.'
+            });
+        }
+
+        const safeUsername = interaction.user.username
+            .toLowerCase()
+            .replace(/[^a-z0-9-]/g, '-')
+            .replace(/-+/g, '-')
+            .slice(0, 70);
+
+        const channel = await guild.channels.create({
+            name: `verify-${safeUsername}`,
+            type: ChannelType.GuildText,
+            parent: CATEGORY_ID,
+            topic: `Verification request for Discord user ${interaction.user.id}`,
+            permissionOverwrites: [
+                {
+                    id: guild.roles.everyone.id,
+                    deny: [PermissionFlagsBits.ViewChannel]
+                },
+                {
+                    id: interaction.user.id,
+                    allow: [
+                        PermissionFlagsBits.ViewChannel,
+                        PermissionFlagsBits.SendMessages,
+                        PermissionFlagsBits.ReadMessageHistory,
+                        PermissionFlagsBits.AttachFiles,
+                        PermissionFlagsBits.EmbedLinks
+                    ]
+                },
+                {
+                    id: STAFF_ROLE_ID,
+                    allow: [
+                        PermissionFlagsBits.ViewChannel,
+                        PermissionFlagsBits.SendMessages,
+                        PermissionFlagsBits.ReadMessageHistory,
+                        PermissionFlagsBits.AttachFiles
+                    ]
+                },
+                {
+                    id: botMember.id,
+                    allow: [
+                        PermissionFlagsBits.ViewChannel,
+                        PermissionFlagsBits.SendMessages,
+                        PermissionFlagsBits.ReadMessageHistory,
+                        PermissionFlagsBits.ManageChannels,
+                        PermissionFlagsBits.EmbedLinks,
+                        PermissionFlagsBits.AttachFiles
+                    ]
+                }
+            ],
             reason: 'Game account verification request'
         });
-
-        // Adaugă utilizatorul care solicită verificarea.
-        await thread.members.add(interaction.user.id);
-
-        // Adaugă moderatorii care au rolul staff.
-        const staffRole = await interaction.guild.roles.fetch(STAFF_ROLE_ID);
-
-        if (staffRole) {
-            const staffMembers = await interaction.guild.members.fetch();
-
-            const moderators = staffMembers.filter(member =>
-                member.roles.cache.has(STAFF_ROLE_ID)
-            );
-
-            for (const moderator of moderators.values()) {
-                await thread.members.add(moderator.id).catch(error => {
-                    logger.warn('Could not add moderator to verification thread', {
-                        moderatorId: moderator.id,
-                        error: error.message
-                    });
-                });
-            }
-        }
 
         const embed = new EmbedBuilder()
             .setColor(0x3498DB)
@@ -95,20 +134,20 @@ export async function handleVerificationModal(interaction) {
                 .setStyle(ButtonStyle.Danger)
         );
 
-        await thread.send({
+        await channel.send({
             content: `${interaction.user} Te rugăm să încarci screenshot-ul profilului tău din joc aici.`,
             embeds: [embed],
             components: [buttons]
         });
 
         await interaction.editReply({
-            content: `Cererea ta a fost creată! Încarcă screenshot-ul profilului în acest canal privat: ${thread}`
+            content: `Cererea ta a fost creată cu succes! Încarcă screenshot-ul profilului în canalul privat: ${channel}`
         });
 
         logger.info('Verification request created', {
-            guildId: interaction.guildId,
+            guildId: guild.id,
             userId: interaction.user.id,
-            threadId: thread.id
+            channelId: channel.id
         });
 
     } catch (error) {
