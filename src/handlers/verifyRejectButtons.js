@@ -17,8 +17,8 @@ export default {
         try {
             const targetUserId = args?.[0];
 
+            // Numai membrii cu rolul Staff pot respinge.
             const isStaff =
-                interaction.memberPermissions?.has('ManageRoles') ||
                 interaction.member?.roles?.cache?.has(STAFF_ROLE_ID);
 
             if (!isStaff) {
@@ -40,6 +40,18 @@ export default {
             if (!oldEmbed) {
                 return InteractionHelper.safeReply(interaction, {
                     content: 'Nu am găsit detaliile cererii.',
+                    flags: MessageFlags.Ephemeral
+                });
+            }
+
+            // Nu permite respingerea repetată a aceleiași cereri.
+            const statusField = oldEmbed.fields?.find(
+                field => field.name === 'Status'
+            );
+
+            if (!statusField || !statusField.value.includes('așteptarea')) {
+                return InteractionHelper.safeReply(interaction, {
+                    content: 'Această cerere a fost deja procesată.',
                     flags: MessageFlags.Ephemeral
                 });
             }
