@@ -1,3 +1,4 @@
+
 import {
     EmbedBuilder,
     ActionRowBuilder,
@@ -18,7 +19,6 @@ export default {
         try {
             const targetUserId = args?.[0];
 
-            // Numai membrii cu rolul Staff pot aproba.
             const isStaff =
                 interaction.member?.roles?.cache?.has(STAFF_ROLE_ID);
 
@@ -45,20 +45,19 @@ export default {
                 });
             }
 
-            // Nu permite aprobarea repetată a aceleiași cereri.
             const statusField = oldEmbed.fields?.find(
                 field => field.name === 'Status'
             );
 
-            if (!statusField || !statusField.value.includes('așteptarea')) {
+            const statusText = statusField?.value?.toLowerCase() || '';
+
+            if (!statusText.includes('așteptarea verificării staff')) {
                 return InteractionHelper.safeReply(interaction, {
-                    content: 'Această cerere a fost deja procesată.',
+                    content: 'Această cerere a fost deja procesată sau nu este pregătită pentru aprobare.',
                     flags: MessageFlags.Ephemeral
                 });
             }
 
-            // Rolul ABI Verified este acordat numai în acest moment,
-            // după aprobarea moderatorului.
             const result = await verifyUser(
                 client,
                 interaction.guildId,
