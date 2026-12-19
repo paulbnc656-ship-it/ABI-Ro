@@ -1,3 +1,4 @@
+
 import {
     EmbedBuilder,
     ActionRowBuilder,
@@ -17,7 +18,6 @@ export default {
         try {
             const targetUserId = args?.[0];
 
-            // Numai membrii cu rolul Staff pot respinge.
             const isStaff =
                 interaction.member?.roles?.cache?.has(STAFF_ROLE_ID);
 
@@ -44,14 +44,15 @@ export default {
                 });
             }
 
-            // Nu permite respingerea repetată a aceleiași cereri.
             const statusField = oldEmbed.fields?.find(
                 field => field.name === 'Status'
             );
 
-            if (!statusField || !statusField.value.includes('așteptarea')) {
+            const statusText = statusField?.value?.toLowerCase() || '';
+
+            if (!statusText.includes('așteptarea verificării staff')) {
                 return InteractionHelper.safeReply(interaction, {
-                    content: 'Această cerere a fost deja procesată.',
+                    content: 'Această cerere a fost deja procesată sau nu mai poate fi respinsă.',
                     flags: MessageFlags.Ephemeral
                 });
             }
@@ -81,7 +82,7 @@ export default {
 
             if (member) {
                 await member.send(
-                    `Cererea ta de verificare pe **${interaction.guild.name}** a fost respinsă.`
+                    `Cererea ta de verificare pe **${interaction.guild.name}** a fost respinsă. Dacă ai întrebări, contactează echipa Staff.`
                 ).catch(() => {});
             }
 
