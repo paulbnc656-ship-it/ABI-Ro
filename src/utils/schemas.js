@@ -1,4 +1,3 @@
-// schemas.js
 
 import { z } from 'zod';
 import { createError, ErrorTypes } from './errorHandler.js';
@@ -24,7 +23,6 @@ export const LoggingConfigSchema = z
     channels: LoggingChannelsSchema.optional(),
     ignore: LogIgnoreSchema.optional(),
     enabledEvents: z.record(z.boolean()).default({}),
-    // legacy flat fields — accepted on parse, stripped on normalize
     channelId: z.string().nullable().optional(),
   })
   .default({ enabled: false, enabledEvents: {} });
@@ -57,6 +55,19 @@ const VerificationConfigSchema = z
   })
   .optional();
 
+// Arena Breakout Infinite News configuration
+const AbiNewsConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    channelId: z.string().nullable().default(null),
+    lastPublishedId: z.string().nullable().default(null),
+  })
+  .default({
+    enabled: false,
+    channelId: null,
+    lastPublishedId: null,
+  });
+
 export const GuildConfigSchema = z
   .object({
     prefix: z.string().optional(),
@@ -76,7 +87,8 @@ export const GuildConfigSchema = z
     logging: LoggingConfigSchema.optional(),
     ticketLogging: TicketLoggingSchema.optional(),
     enableLogging: z.boolean().optional(),
-    verification: VerificationConfigSchema
+    verification: VerificationConfigSchema,
+    abiNews: AbiNewsConfigSchema
   })
   .passthrough();
 
