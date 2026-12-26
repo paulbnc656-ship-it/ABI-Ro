@@ -1,3 +1,4 @@
+
 import { BotConfig, getCommandPrefix } from '../bot.js';
 import { DEFAULT_GUILD_CONFIG } from '../../utils/constants.js';
 
@@ -12,4 +13,11 @@ export const GUILD_CONFIG_DEFAULTS = {
     dmOnClose: true,
     disabledCommands: {},
     disabledCategories: {},
+
+    // Arena Breakout Infinite News
+    abiNews: {
+        enabled: false,
+        channelId: null,
+        lastPublishedId: null,
+    },
 };
