@@ -10,7 +10,7 @@ import {
 const CHANNEL_ID = '1586537443107143742';
 
 const DISBOARD_URL =
-    'https://disboard.org/server/1580586772973228127';
+    'https://disboard.org/review/update/1103887';
 
 const BANNER_URL =
     'https://raw.githubusercontent.com/paulbnc656-ship-it/ABI-Ro/main/assets/images/disboard-vote.png';
